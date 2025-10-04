@@ -1,0 +1,52 @@
+#include <xc.h>
+
+// Configuração do PIC (exemplo genérico)
+#pragma config FOSC = HS   // Oscilador externo
+#pragma config WDTE = OFF
+#pragma config PWRTE = ON
+#pragma config BOREN = ON
+#pragma config LVP = OFF
+#pragma config CPD = OFF
+#pragma config WRT = OFF
+#pragma config CP = OFF
+
+#define _XTAL_FREQ 20000000UL // Frequência do cristal (20 MHz exemplo)
+
+// Variáveis globais
+unsigned int adcValue;
+unsigned int filteredValue = 0;
+const float alpha = 0.1;   // Fator do filtro IIR (0 < alpha < 1)
+
+// Função para inicializar ADC
+void ADC_Init(void) {
+    ADCON1 = 0x80;   // Justificado à direita, Vref = Vdd
+    ADCON0 = 0x41;   // Canal 0, ADC ligado
+}
+
+// Lê canal ADC
+unsigned int ADC_Read(unsigned char channel) {
+    ADCON0 &= 0xC5;  // Limpa seleção de canal
+    ADCON0 |= (channel << 3); // Seleciona canal
+    __delay_ms(2);   // Tempo aquisição
+    GO_nDONE = 1;    // Inicia conversão
+    while(GO_nDONE); // Aguarda fim
+    return ((ADRESH << 8) + ADRESL);
+}
+
+// Função principal
+void main(void) {
+    ADC_Init();
+    TRISB = 0x00; // PORTB saída (pode usar LEDs p/ debug)
+    PORTB = 0x00;
+
+    while(1) {
+        // Lê entrada (exemplo canal 0)
+        adcValue = ADC_Read(0);
+
+        // Filtro IIR passa-baixa
+        filteredValue = filteredValue + (unsigned int)(alpha * (adcValue - filteredValue));
+
+        // Saída: exemplo usando PORTB (8 bits mais altos do valor filtrado)
+        PORTB = (filteredValue >> 2) & 0xFF;  
+    }
+}
